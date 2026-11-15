@@ -11,6 +11,7 @@
 //    maneja tu lógica de backend, no este modal).
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/tiendas_service.dart';
@@ -86,7 +87,7 @@ class _ProductEditModalState extends State<ProductEditModal> {
       imageQuality: 80,
     );
     if (archivo == null) return;
-    setState(() => _imagenNueva = File(archivo.path));
+    setState(() => _imagenNueva = archivoDesdeXFile(archivo));
   }
 
   Future<void> _guardar() async {
@@ -267,7 +268,7 @@ class _ProductEditModalState extends State<ProductEditModal> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: _imagenNueva != null
-                              ? Image.file(_imagenNueva!,
+                              ? imagenArchivo(_imagenNueva!,
                                   width: 140, height: 140, fit: BoxFit.cover)
                               : (_imagenUrlActual != null &&
                                       _imagenUrlActual!.isNotEmpty)

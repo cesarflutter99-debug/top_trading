@@ -25,6 +25,7 @@
 // sigue rechazando con 'CUPO_ANUNCIOS' si no corresponde.
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -1020,7 +1021,7 @@ class _StandaloneAnuncioScreenState extends State<StandaloneAnuncioScreen> {
                         const SizedBox(width: 10),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.file(_imagenFile!,
+                          child: imagenArchivo(_imagenFile!,
                               width: 46, height: 46, fit: BoxFit.cover),
                         ),
                       ],

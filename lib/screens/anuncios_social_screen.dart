@@ -615,7 +615,7 @@ class _AnunciosSocialScreenState extends State<AnunciosSocialScreen> {
               _alternarFab();
               await Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) =>
-                      const OnboardingNegocioScreen(tipoInicial: 'negocio')));
+                      const OnboardingNegocioScreen()));
               if (mounted) _cargar();
             },
           ),

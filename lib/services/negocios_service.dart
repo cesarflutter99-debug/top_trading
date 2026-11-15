@@ -8,6 +8,7 @@
 import 'package:flutter/foundation.dart';
 import '../core/supabase_client.dart';
 import 'cache_offline_service.dart';
+import 'storage_service.dart';
 
 class NegociosService {
   /// Mini-página completa de un negocio.
@@ -110,5 +111,45 @@ class NegociosService {
             'negocio_$idNegocio', Map<String, dynamic>.from(actualizado));
       }
     } catch (_) {}
+  }
+
+  /// Elimina el negocio PROPIO (cascada en Supabase: anuncios, permisos y
+  /// compras). Se pide de vuelta la fila borrada con `.select()`: si la
+  /// RLS bloquea el DELETE, PostgREST responde 200 con 0 filas y sin
+  /// error, así que una lista vacía significa "no se borró nada".
+  ///
+  /// [borrarArchivos] limpia logo/portada en ImageKit (best effort). Pasar
+  /// false cuando se va a recrear el negocio reutilizando esas fotos.
+  Future<void> eliminarNegocio(
+    String idNegocio, {
+    bool borrarArchivos = true,
+  }) async {
+    final uid = supabase.auth.currentUser?.id;
+    if (uid == null) throw Exception('SESION_REQUERIDA');
+
+    final borrados = await supabase
+        .from('negocios')
+        .delete()
+        .eq('id_negocio', idNegocio)
+        .select('id_negocio');
+
+    if (borrados.isEmpty) {
+      throw Exception(
+          'No se pudo eliminar: no tienes permiso sobre este negocio o ya '
+          'no existe. Si el problema persiste, revisa que la política de '
+          'seguridad (RLS) "neg_delete" esté aplicada en Supabase '
+          '(parche_negocio_eliminar.sql).');
+    }
+
+    CacheOfflineService.instance.eliminar('negocio_$idNegocio');
+
+    if (borrarArchivos) {
+      try {
+        await StorageService().borrarArchivosDeNegocio(idNegocio);
+      } catch (_) {
+        // La fila ya se borró; la red de seguridad del parche SQL
+        // (imagekit_pendientes_limpiar) reintenta la limpieza.
+      }
+    }
   }
 }

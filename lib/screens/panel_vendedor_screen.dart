@@ -1,5 +1,20 @@
 // panel_vendedor_screen.dart
 //
+// COMPARTIR (2026-11, v2): ahora usa el ícono clásico de compartir
+// (tres puntos unidos, Icons.share_rounded) y es más visible:
+//   - Tienda: botón "Compartir tienda" dentro de la tarjeta de la
+//     cabecera, debajo de "Gestionar tienda" (ya no va en la barra).
+//   - Producto: botón circular junto a "Editar" al pie de cada tarjeta
+//     (ya no va sobre la foto).
+// Mismos enlaces y mensajes de siempre (kEnlaceTienda +
+// mensajeCompartirProducto de store_screen_flow.dart). Si la tienda aún
+// no es pública (pendiente de aprobación) se avisa en vez de compartir
+// un enlace que no abriría nada.
+//
+// ESTILO (2026-11): las tarjetas usan el look "vidrio" de la tarjeta de
+// Plan actual: fondo translúcido con difuminado, tinte azul y ondas
+// suaves (_OndasAzulesPainter). Sin cambios de lógica.
+//
 // INTEGRACIÓN CON TiendaStateService (2026-08):
 //   - didUpdateWidget: MainShellScreen ahora reconstruye este widget
 //     con datos frescos cada vez que TiendaStateService notifica un
@@ -17,11 +32,15 @@
 //     así que heredan el fix sin cambios adicionales.
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'dart:ui' show ImageFilter;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import '../core/app_colors.dart';
+import '../core/app_links_config.dart';
 import '../widgets/tour_anchor.dart';
 import '../core/supabase_client.dart';
 import '../main.dart' show AppBanner;
@@ -36,6 +55,7 @@ import '../widgets/modal_pago_plan.dart';
 import 'agregar_producto_screen.dart';
 import 'gestionar_planes_screen.dart';
 import 'gestionar_tienda_screen.dart';
+import 'store_screen_flow.dart' show mensajeCompartirProducto;
 import 'vendedor_dashboard_screen.dart';
 import 'welcome_screen.dart';
 
@@ -99,6 +119,51 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
         _abrirEdicionDesdeNotificacion(widget.idProductoParaEditar!);
       });
     }
+  }
+
+  // ---------------- compartir ----------------
+
+  bool get _tiendaPublica =>
+      (_tienda['estado'] as String? ?? 'pending') == 'active';
+
+  void _avisar(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// Comparte el enlace de la tienda (el mismo que usa el comprador).
+  void _compartirTienda() {
+    if (!_tiendaPublica) {
+      _avisar('Tu tienda aún no es pública. Podrás compartirla cuando sea '
+          'aprobada.');
+      return;
+    }
+    final nombre = (_tienda['nombre'] as String?)?.trim() ?? '';
+    final link = kEnlaceTienda(_tienda['id_tienda'] as String);
+    Share.share(nombre.isEmpty
+        ? 'Mira esta tienda en Al Lado: $link'
+        : 'Mira la tienda "$nombre" en Al Lado: $link');
+  }
+
+  /// Comparte un producto con el enlace que abre la tienda en ese producto.
+  void _compartirProducto(Map<String, dynamic> p) {
+    if (!_tiendaPublica) {
+      _avisar('Tu tienda aún no es pública. Podrás compartir tus productos '
+          'cuando sea aprobada.');
+      return;
+    }
+    if (p['es_visible'] == false) {
+      _avisar('Este producto está oculto: hazlo visible para compartirlo.');
+      return;
+    }
+    final link =
+        kEnlaceTienda(_tienda['id_tienda'] as String, '${p['id_producto']}');
+    Share.share(mensajeCompartirProducto(
+      nombre: (p['nombre'] ?? 'producto').toString(),
+      link: link,
+      precioUsd: (p['precio_usd'] as num?)?.toDouble(),
+      nombreTienda: _tienda['nombre'] as String?,
+    ));
   }
 
   /// Busca el producto puntual y abre su modal de edición. Independiente
@@ -170,7 +235,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
     setState(() => _subiendoLogo = true);
     try {
       final url = await _storageService.subirLogoTienda(
-        archivo: File(archivo.path),
+        archivo: archivoDesdeXFile(archivo),
         idTienda: _tienda['id_tienda'] as String,
       );
       await _tiendasService.actualizarLogoTienda(
@@ -292,7 +357,8 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
     // La sesión cambió -- limpiamos el estado compartido para que no
     // quede "colgada" la tienda de la cuenta anterior.
     TiendaStateService.instance.limpiar();
-    await PushMessagingService.instance.limpiarToken();
+    // WEB: no hay Firebase/FCM (main.dart lo omite) -> no tocar el servicio push.
+    if (!kIsWeb) await PushMessagingService.instance.limpiarToken();
 
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
@@ -792,26 +858,63 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
     EdgeInsets padding = const EdgeInsets.all(16),
     Color? color,
     Color? borde,
+    bool ondas = false,
   }) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final radio = BorderRadius.circular(22);
+    final base = color ??
+        (_esOscuro
+            ? AppColors.cardTransparentDark
+            : AppColors.cardTransparentLight);
+    final tinte = Color.alphaBlend(
+        primary.withOpacity(_esOscuro ? 0.12 : 0.07), base);
     return Container(
       width: double.infinity,
-      padding: padding,
       decoration: BoxDecoration(
-        color: color ??
-            (_esOscuro
-                ? AppColors.cardTransparentDark
-                : AppColors.cardTransparentLight),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: borde ?? _colorBorde.withOpacity(0.7)),
+        borderRadius: radio,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(_esOscuro ? 0.30 : 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: primary.withOpacity(_esOscuro ? 0.18 : 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: child,
+      child: ClipRRect(
+        borderRadius: radio,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [base, tinte],
+              ),
+              borderRadius: radio,
+              border: Border.all(
+                  color: borde ??
+                      (_esOscuro
+                          ? Colors.white.withOpacity(0.10)
+                          : Colors.white.withOpacity(0.75))),
+            ),
+            child: Stack(
+              children: [
+                if (ondas)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _OndasAzulesPainter(
+                            primary.withOpacity(_esOscuro ? 0.20 : 0.14)),
+                      ),
+                    ),
+                  ),
+                Padding(padding: padding, child: child),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -886,6 +989,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
           children: [
             // ---------------- Cabecera de la tienda ----------------
             _tarjeta(
+              ondas: true,
               child: Column(
                 children: [
                   Row(
@@ -1078,6 +1182,26 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton.icon(
+                      onPressed: _compartirTienda,
+                      icon: const Icon(Icons.share_rounded, size: 20),
+                      label: const Text('Compartir tienda'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(23)),
+                        textStyle: GoogleFonts.inter(
+                            fontWeight: FontWeight.w700, fontSize: 14.5),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1163,6 +1287,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: _tarjeta(
+                    ondas: true,
                     child: IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1421,16 +1546,30 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
       onTap: () => _editarProducto(p),
       child: Container(
         decoration: BoxDecoration(
-          color: _esOscuro
-              ? AppColors.cardTransparentDark
-              : AppColors.cardTransparentLight,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              _esOscuro
+                  ? AppColors.cardTransparentDark
+                  : AppColors.cardTransparentLight,
+              Color.alphaBlend(
+                  primary.withOpacity(_esOscuro ? 0.14 : 0.08),
+                  _esOscuro
+                      ? AppColors.cardTransparentDark
+                      : AppColors.cardTransparentLight),
+            ],
+          ),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _colorBorde.withOpacity(0.7)),
+          border: Border.all(
+              color: _esOscuro
+                  ? Colors.white.withOpacity(0.10)
+                  : Colors.white.withOpacity(0.75)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(_esOscuro ? 0.30 : 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: primary.withOpacity(_esOscuro ? 0.16 : 0.12),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
             ),
           ],
         ),
@@ -1529,24 +1668,44 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                     ],
                   ),
                   const SizedBox(height: 9),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 34,
-                    child: FilledButton.icon(
-                      onPressed: () => _editarProducto(p),
-                      icon: const Icon(Icons.edit_outlined, size: 15),
-                      label: const Text('Editar'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: primary.withOpacity(0.10),
-                        foregroundColor: primary,
-                        elevation: 0,
-                        padding: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(17)),
-                        textStyle: GoogleFonts.inter(
-                            fontSize: 12.5, fontWeight: FontWeight.w700),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 34,
+                          child: FilledButton.icon(
+                            onPressed: () => _editarProducto(p),
+                            icon: const Icon(Icons.edit_outlined, size: 15),
+                            label: const Text('Editar'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: primary.withOpacity(0.10),
+                              foregroundColor: primary,
+                              elevation: 0,
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(17)),
+                              textStyle: GoogleFonts.inter(
+                                  fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: IconButton.filled(
+                          onPressed: () => _compartirProducto(p),
+                          tooltip: 'Compartir producto',
+                          icon: const Icon(Icons.share_rounded, size: 17),
+                          style: IconButton.styleFrom(
+                            backgroundColor: primary,
+                            foregroundColor: Colors.white,
+                            padding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1836,4 +1995,37 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
       ),
     );
   }
+}
+
+/// Ondas azules suaves del fondo de las tarjetas (como en "Plan actual").
+class _OndasAzulesPainter extends CustomPainter {
+  final Color color;
+  const _OndasAzulesPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final onda1 = Path()
+      ..moveTo(0, h * 0.80)
+      ..cubicTo(w * 0.18, h * 0.62, w * 0.34, h * 1.00, w * 0.55, h * 0.88)
+      ..cubicTo(w * 0.72, h * 0.78, w * 0.86, h * 0.94, w, h * 0.86)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(onda1, Paint()..color = color);
+
+    final onda2 = Path()
+      ..moveTo(0, h * 0.90)
+      ..cubicTo(w * 0.22, h * 0.78, w * 0.40, h * 1.02, w * 0.62, h * 0.94)
+      ..cubicTo(w * 0.78, h * 0.88, w * 0.90, h * 0.98, w, h * 0.93)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(onda2, Paint()..color = color.withOpacity(0.10));
+  }
+
+  @override
+  bool shouldRepaint(covariant _OndasAzulesPainter old) => old.color != color;
 }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/app_colors.dart';
@@ -205,7 +206,7 @@ class _AgregarProductoScreenState extends State<AgregarProductoScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(kCardRadius),
-                            child: Image.file(_fotoSeleccionada!,
+                            child: imagenArchivo(_fotoSeleccionada!,
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity),

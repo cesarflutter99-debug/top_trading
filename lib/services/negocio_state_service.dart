@@ -12,7 +12,9 @@
 //   - Sin negocio  -> se muestra el CTA de registro.
 //   - 'pendiente'  -> tarjeta ámbar "En revisión", sin botón de crear.
 //   - 'activo'     -> tarjeta verde con acceso a la mini-página.
-//   - rechazado/suspendido -> aviso con el motivo si existe.
+//   - rechazado/suspendido -> aviso con el motivo si existe. Un negocio
+//     RECHAZADO no cuenta como "tiene negocio" (tieneNegocio = false):
+//     así el dueño puede corregirlo y reenviarlo, o descartarlo.
 //
 // BONUS Realtime: escucha la tabla `negocios` filtrada por id_dueno,
 // así cuando el ADMIN aprueba/rechaza desde su panel, el celular del
@@ -23,6 +25,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/supabase_client.dart';
+import 'negocios_service.dart';
 
 class NegocioStateService extends ChangeNotifier {
   NegocioStateService._();
@@ -38,7 +41,10 @@ class NegocioStateService extends ChangeNotifier {
 
   Map<String, dynamic>? get miNegocio => _miNegocio;
   bool get cargando => _cargando;
-  bool get tieneNegocio => _miNegocio != null;
+  /// true solo si hay un negocio vigente (pendiente, activo o suspendido).
+  /// Un negocio rechazado NO cuenta: se puede corregir/reenviar o
+  /// descartar, y no debe bloquear un nuevo registro (anti-duplicados).
+  bool get tieneNegocio => _miNegocio != null && estado != 'rechazado';
 
   /// 'pendiente' | 'activo' | 'rechazado' | 'suspendido' | null
   String? get estado => _miNegocio?['estado'] as String?;
@@ -75,6 +81,17 @@ class NegocioStateService extends ChangeNotifier {
 
   /// Alias explícito tras crear/editar el negocio.
   Future<void> refrescar() => cargar();
+
+  /// Descarta (borra por completo) el negocio propio, normalmente uno
+  /// rechazado. Lanza la excepción de NegociosService si no se pudo
+  /// borrar, para que la UI avise en vez de fingir éxito.
+  Future<void> descartar() async {
+    final id = _miNegocio?['id_negocio'] as String?;
+    if (id == null) return;
+    await NegociosService().eliminarNegocio(id);
+    _miNegocio = null;
+    _notificarSeguro();
+  }
 
   void limpiar() {
     _miNegocio = null;

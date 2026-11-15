@@ -21,7 +21,13 @@
 //   - _planElegido guarda el `codigo` del plan (igual que
 //     GestionarPlanesScreen y _PagoPlanScreen en router.dart), y si el
 //     plan es gratis se detecta por `es_gratis`, no por un texto fijo.
-//   - _confirmar() sigue igual: crea la tienda y hace push('/pago-plan').
+//   - CREACIÓN DE LA TIENDA (2026-11): en un plan de pago, _confirmar()
+//     YA NO crea la tienda. Solo manda los datos del formulario a
+//     /pago-plan (extra['datosTienda']) y la tienda se crea en
+//     ModalPagoPlan, en el momento en que el botón "Verificar Pago"
+//     dispara el mensaje a WhatsApp. Si el usuario sale de esa pantalla,
+//     no queda ninguna tienda creada. El plan gratis sigue creando la
+//     tienda aquí, porque no hay pago que verificar.
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -242,27 +248,27 @@ class _OnboardingTiendaScreenState extends State<OnboardingTiendaScreen> {
         return;
       }
 
-      final idTienda = await _tiendasService.crearTienda(
-        nombre: _nombreCtrl.text.trim(),
-        nombrePropietario: _nombrePropietarioCtrl.text.trim(),
-        telefonoWhatsapp: _telefonoCtrl.text.trim(),
-        provincia: _provincia!,
-        municipio: _municipioFinal,
-        lat: _lat!,
-        lon: _lon!,
-        plan: _planElegido,
-        categoria: _categoria,
-      );
-
-      // Mismo fix para el flujo basic/premium: la tienda queda en
-      // 'pending', pero ya debe verse en el panel del vendedor (con
-      // el banner de "en revisión") sin esperar a reiniciar la app.
-      await TiendaStateService.instance.refrescar();
+      // La tienda NO se crea aquí: se crea al verificar el pago en
+      // ModalPagoPlan. Solo se corta temprano si la cuenta ya tiene una,
+      // para que no pague y recién ahí se entere.
+      final yaTieneTienda = await _tiendasService.obtenerMiTienda();
+      if (yaTieneTienda != null) {
+        throw Exception('Esta cuenta ya tiene una tienda registrada.');
+      }
 
       if (mounted) {
         context.push('/pago-plan', extra: {
-          'idTienda': idTienda,
           'plan': _planElegido,
+          'datosTienda': {
+            'nombre': _nombreCtrl.text.trim(),
+            'nombre_propietario': _nombrePropietarioCtrl.text.trim(),
+            'telefono_whatsapp': _telefonoCtrl.text.trim(),
+            'provincia': _provincia!,
+            'municipio': _municipioFinal,
+            'latitud': _lat!,
+            'longitud': _lon!,
+            if (_categoria != null) 'categoria': _categoria,
+          },
           if (widget.codigoAfiliadoInicial != null &&
               widget.codigoAfiliadoInicial!.trim().isNotEmpty)
             'codigoAfiliado': widget.codigoAfiliadoInicial!.trim().toUpperCase(),

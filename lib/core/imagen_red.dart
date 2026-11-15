@@ -17,6 +17,7 @@
 // (unos 50-150 KB), así que el máximo ronda los 100 MB.
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
@@ -46,6 +47,9 @@ ImageProvider imagenRed(
   double scale = 1.0,
   Map<String, String>? headers,
 }) {
+  // WEB: el navegador ya guarda las imágenes en su propio caché; el caché
+  // en disco (flutter_cache_manager) no existe allí.
+  if (kIsWeb) return NetworkImage(url, scale: scale, headers: headers);
   return CachedNetworkImageProvider(
     url,
     scale: scale,

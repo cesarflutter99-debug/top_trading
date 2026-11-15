@@ -7,6 +7,7 @@
 // opcional de evidencia.
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -254,7 +255,7 @@ class _ValorarPedidoScreenState extends State<ValorarPedidoScreen> {
                               ClipRRect(
                                 borderRadius:
                                     BorderRadius.circular(kCardRadius),
-                                child: Image.file(_fotoSeleccionada!,
+                                child: imagenArchivo(_fotoSeleccionada!,
                                     fit: BoxFit.cover,
                                     width: double.infinity,
                                     height: double.infinity),

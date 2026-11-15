@@ -30,6 +30,7 @@
 // lanza desde el propio modal, sin pasar por la Welcome de nuevo.
 
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -125,6 +126,28 @@ Future<void> mostrarModalInicioSesion(
 /// falló.
 Future<bool> iniciarSesionConGoogle(BuildContext context) async {
   if (supabase.auth.currentUser != null) return true;
+
+  // WEB: no existe el login nativo de Google (google_sign_in con
+  // serverClientId solo aplica a Android/iOS). Se usa el OAuth de
+  // Supabase: el navegador va a Google y vuelve a este mismo sitio ya
+  // con la sesión (la página se recarga; home_screen inicia
+  // notificaciones/anuncios cuando hay sesión al abrir).
+  if (kIsWeb) {
+    try {
+      await supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: Uri.base.origin,
+      );
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al iniciar sesión: $e')),
+        );
+      }
+      return false;
+    }
+  }
 
   // 1) Intento nativo: depende del Web Client ID en
   //    google_auth_config.dart. Si está sin configurar, signIn() tira

@@ -1,32 +1,23 @@
 // mi_perfil_screen.dart
 //
-// REDISEÑO (2026-09):
-// 1. COMPACTO: se reemplazó la portada gigante + avatar flotante por un
-//    header delgado (avatar chico + nombre + trabajo en una sola fila).
-//    El contenido se organiza en 2 pestañas (TabBar bajo el AppBar) en
-//    vez de un único scroll larguísimo: "Cuenta" (tienda/afiliado/
-//    negocio) y "Anuncios" (ranuras de anuncio independiente, ahora con
-//    datos reales -- ver más abajo). Cada pestaña sigue siendo
-//    scrolleable como red de seguridad en pantallas chicas, pero con
-//    paddings/tamaños reducidos entra sin scroll en la mayoría de los
-//    teléfonos.
-// 2. MODO OSCURO: se revisaron todos los colores -- todo sale de
-//    getters (_colorTexto/_colorTextoSecundario/_colorSuperficie/
-//    _colorBorde) calculados según Theme.of(context).brightness, sin
-//    ningún AppColors.ink*/inkSecundario* fijo suelto en el árbol.
-// 3. NUEVO: acceso rápido a cambiar el tema (ícono sol/luna en el
-//    AppBar) -- antes solo se podía cambiar desde el Drawer de Home.
-// 4. NUEVO: la sección "Anuncios independientes" ahora muestra
-//    información REAL de ranuras compradas (ranurasStandalone()) con
-//    una barra de uso, los permisos activos con su fecha de
-//    vencimiento, y una barra de "vigencia" (días restantes hasta que
-//    vence el permiso más próximo) -- mismo lenguaje visual que ya usa
-//    la barra de plan/vencimiento de la tienda. Si no hay ninguna
-//    ranura activa, se ofrece "Ver planes disponibles" (mismo flujo de
-//    compra por WhatsApp que ya usa Gestionar Anuncios de tienda/
-//    negocio, ver standalone_anuncio_screen.dart).
+// REDISEÑO (2026-11, estilo "glass"):
+// - Fondo con degradado azul suave y manchas difuminadas (_FondoPerfil).
+// - Título grande "Mi Perfil" + botón circular de tema (sol/luna).
+// - Pestañas tipo píldora (Cuenta / Anuncios) en vez del TabBar clásico.
+// - Tarjetas translúcidas de esquinas redondas (_decoracionGlass) y
+//   botones primario/secundario unificados (_btnPrimario/_btnSecundario).
+// - Barras de uso con el mismo lenguaje visual (_barraUso).
+//
+// NEGOCIO (2026-11): registrar un negocio es GRATIS (sin selector de
+// evento). Si el admin lo rechaza, la tarjeta muestra el motivo y dos
+// acciones: "Editar y reenviar" (abre el registro con los datos
+// precargados) y "Descartar" (borra el registro, vuelve el CTA).
+//
+// Toda la lógica de datos (tienda, afiliado, ranuras, compras) es la
+// de siempre: este archivo solo cambió de apariencia + flujo de negocio.
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
@@ -195,7 +186,7 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
     try {
       final uid = supabase.auth.currentUser!.id;
       final url = await _storageService.subirFotoPerfil(
-        archivo: File(archivo.path),
+        archivo: archivoDesdeXFile(archivo),
         uid: uid,
       );
       final res = await supabase.auth.updateUser(
@@ -221,12 +212,6 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
   Color get _colorTextoSecundario =>
       _esOscuro ? const Color(0xFFA8A29E) : Colors.black54;
   Color get _colorFondo => Theme.of(context).scaffoldBackgroundColor;
-  Color get _colorSuperficie => _esOscuro
-      ? AppColors.cardTransparentDark
-      : AppColors.cardTransparentLight;
-  Color get _colorBorde =>
-      (_esOscuro ? AppColors.borderDark : AppColors.borderLight)
-          .withOpacity(0.6);
 
   Color _colorFraccion(double fracLibre) {
     const verde = Color(0xFF2ECC71);
@@ -302,98 +287,357 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
 
     return Scaffold(
       backgroundColor: _colorFondo,
-      appBar: AppBar(
-        title: const Text('Mi Perfil'),
-        backgroundColor: _colorFondo,
-        foregroundColor: _colorTexto,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        actions: [
-          IconButton(
-            tooltip: themeProvider.isDarkMode ? 'Modo claro' : 'Modo oscuro',
-            icon: Icon(themeProvider.isDarkMode
-                ? Icons.light_mode_outlined
-                : Icons.dark_mode_outlined),
-            onPressed: () => themeProvider.toggleTheme(),
-          ),
-        ],
-        bottom: _cargando
-            ? null
-            : TabBar(
-                controller: _tabController,
-                labelColor: AppColors.primary,
-                unselectedLabelColor: _colorTextoSecundario,
-                indicatorColor: AppColors.primary,
-                labelStyle: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w700, fontSize: 13),
-                tabs: const [
-                  Tab(text: 'Cuenta'),
-                  Tab(text: 'Anuncios'),
-                ],
-              ),
-      ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
+      body: Stack(
+        children: [
+          Positioned.fill(child: _FondoPerfil(oscuro: _esOscuro)),
+          SafeArea(
+            bottom: false,
+            child: Column(
               children: [
-                _buildHeaderCompacto(),
+                _buildTitulo(themeProvider),
+                if (!_cargando) _buildPillTabs(),
                 Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildTabCuenta(),
-                      _buildTabAnuncios(),
-                    ],
-                  ),
+                  child: _cargando
+                      ? const Center(child: CircularProgressIndicator())
+                      : Column(
+                          children: [
+                            _buildHeaderCompacto(),
+                            Expanded(
+                              child: TabBarView(
+                                controller: _tabController,
+                                children: [
+                                  _buildTabCuenta(),
+                                  _buildTabAnuncios(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 
   // -----------------------------------------------------------------
-  // HEADER COMPACTO -- una sola fila: avatar chico + nombre/trabajo +
-  // chips de rol. Reemplaza la portada + avatar flotante de antes.
+  // ESTILO GLASS -- helpers compartidos por todas las tarjetas/botones.
   // -----------------------------------------------------------------
-  Widget _buildHeaderCompacto() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      decoration: BoxDecoration(
-        color: _colorSuperficie,
-        border: Border(bottom: BorderSide(color: _colorBorde)),
+  static const double _kRadio = 24;
+
+  BoxDecoration _decoracionGlass({double radio = _kRadio}) {
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: _esOscuro
+            ? [
+                Colors.white.withOpacity(0.09),
+                Colors.white.withOpacity(0.04),
+              ]
+            : [
+                Colors.white.withOpacity(0.92),
+                Colors.white.withOpacity(0.62),
+              ],
       ),
+      borderRadius: BorderRadius.circular(radio),
+      border: Border.all(
+        color: Colors.white.withOpacity(_esOscuro ? 0.12 : 0.85),
+        width: 1.2,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: _esOscuro
+              ? Colors.black.withOpacity(0.28)
+              : AppColors.primary.withOpacity(0.10),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+      ],
+    );
+  }
+
+  /// Botón principal: relleno con degradado y sombra suave.
+  Widget _btnPrimario({
+    required String texto,
+    required IconData icono,
+    required VoidCallback? onPressed,
+    Color? color,
+  }) {
+    final c = color ?? AppColors.primary;
+    return Opacity(
+      opacity: onPressed == null ? 0.5 : 1,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [c.withOpacity(0.85), c],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: c.withOpacity(0.30),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icono, size: 18, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      texto,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Botón secundario: contorno de color sobre fondo translúcido.
+  Widget _btnSecundario({
+    required String texto,
+    required IconData icono,
+    required VoidCallback? onPressed,
+    Color? color,
+  }) {
+    final c = color ?? AppColors.primary;
+    return Opacity(
+      opacity: onPressed == null ? 0.5 : 1,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: c.withOpacity(_esOscuro ? 0.10 : 0.05),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.withOpacity(0.55), width: 1.3),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icono, size: 18, color: c),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      texto,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: c),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // -----------------------------------------------------------------
+  // TÍTULO + PESTAÑAS EN PÍLDORA
+  // -----------------------------------------------------------------
+  Widget _buildTitulo(ThemeProvider themeProvider) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 16, 12),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: _subiendoAvatar ? null : _cambiarFotoPerfil,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                TourAnchor(
-                  id: TourAnclas.perfilAvatar,
-                  child: CircleAvatar(
-                    radius: 26,
-                    backgroundColor: AppColors.primary.withOpacity(0.1),
-                    backgroundImage:
-                        _fotoUrl().isNotEmpty ? NetworkImage(_fotoUrl()) : null,
-                    child: _fotoUrl().isEmpty
-                        ? const Icon(Icons.person,
-                            size: 26, color: AppColors.primary)
-                        : null,
+          Expanded(
+            child: Text(
+              'Mi Perfil',
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  color: _colorTexto),
+            ),
+          ),
+          Tooltip(
+            message: themeProvider.isDarkMode ? 'Modo claro' : 'Modo oscuro',
+            child: Material(
+              color: Colors.transparent,
+              child: Ink(
+                width: 46,
+                height: 46,
+                decoration: _decoracionGlass(radio: 23),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => themeProvider.toggleTheme(),
+                  child: Icon(
+                    themeProvider.isDarkMode
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                    size: 22,
+                    color: AppColors.primary,
                   ),
                 ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPillTabs() {
+    const items = [
+      (Icons.person_rounded, 'Cuenta'),
+      (Icons.campaign_rounded, 'Anuncios'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: _decoracionGlass(radio: 22),
+        child: AnimatedBuilder(
+          animation: _tabController.animation!,
+          builder: (context, _) {
+            final sel = _tabController.animation!.value.round();
+            return Row(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _tabController.animateTo(i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        decoration: BoxDecoration(
+                          color: i == sel
+                              ? AppColors.primary
+                                  .withOpacity(_esOscuro ? 0.28 : 0.16)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(18),
+                          border: i == sel
+                              ? Border.all(
+                                  color: AppColors.primary.withOpacity(0.35))
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(items[i].$1,
+                                size: 18,
+                                color: i == sel
+                                    ? AppColors.primary
+                                    : _colorTextoSecundario),
+                            const SizedBox(width: 7),
+                            Text(
+                              items[i].$2,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontWeight: i == sel
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                fontSize: 14,
+                                color: i == sel
+                                    ? AppColors.primary
+                                    : _colorTextoSecundario,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // -----------------------------------------------------------------
+  // HEADER DE PERFIL -- tarjeta glass con avatar grande, nombre y rol.
+  // -----------------------------------------------------------------
+  Widget _buildHeaderCompacto() {
+    final foto = _fotoUrl();
+    final nombre = _nombre().trim();
+    final inicial = nombre.isNotEmpty ? nombre[0].toUpperCase() : 'U';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: _decoracionGlass(),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: _subiendoAvatar ? null : _cambiarFotoPerfil,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  TourAnchor(
+                    id: TourAnclas.perfilAvatar,
+                    child: Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: AppColors.primary.withOpacity(0.55),
+                            width: 2),
+                      ),
+                      child: CircleAvatar(
+                        radius: 30,
+                        backgroundColor: AppColors.primary,
+                        backgroundImage:
+                            foto.isNotEmpty ? NetworkImage(foto) : null,
+                        child: foto.isEmpty
+                            ? Text(
+                                inicial,
+                                style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
                   if (_subiendoAvatar)
                     const SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      width: 30,
+                      height: 30,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
                     )
                   else
                     Positioned(
-                      bottom: -1,
-                      right: -1,
+                      bottom: -2,
+                      right: -2,
                       child: Container(
-                        padding: const EdgeInsets.all(3),
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
@@ -401,84 +645,97 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                               color: _esOscuro
                                   ? AppColors.surfaceDark
                                   : Colors.white,
-                              width: 1.5),
+                              width: 2),
                         ),
                         child: const Icon(Icons.camera_alt,
-                            size: 10, color: Colors.white),
+                            size: 12, color: Colors.white),
                       ),
                     ),
                 ],
               ),
             ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _nombre(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: _colorTexto),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _trabajo(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
               children: [
-                Text(
-                  _nombre(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: _colorTexto),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  _trabajo(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary),
-                ),
+                if (_miTienda != null)
+                  _miniChip(Icons.storefront_rounded, AppColors.primary),
+                if (_miAfiliado != null)
+                  _miniChip(Icons.handshake_outlined, AppColors.warm),
+                if (_esAdmin)
+                  _miniChip(Icons.admin_panel_settings, Colors.deepPurple),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            alignment: WrapAlignment.end,
-            children: [
-              if (_miTienda != null)
-                _miniChip(Icons.storefront_rounded, AppColors.primary),
-              if (_miAfiliado != null)
-                _miniChip(Icons.handshake_outlined, AppColors.warm),
-              if (_esAdmin)
-                _miniChip(Icons.admin_panel_settings, Colors.deepPurple),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _miniChip(IconData icon, Color color) {
     return Container(
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: color.withOpacity(_esOscuro ? 0.2 : 0.12),
+        color: color.withOpacity(_esOscuro ? 0.22 : 0.12),
         shape: BoxShape.circle,
       ),
-      child: Icon(icon, size: 13, color: color),
+      child: Icon(icon, size: 18, color: color),
     );
   }
 
   Widget _buildSectionTitle(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 15, color: _colorTextoSecundario),
-        const SizedBox(width: 6),
-        Text(title,
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: _colorTexto)),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withOpacity(_esOscuro ? 0.22 : 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 15, color: AppColors.primary),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(title,
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: _colorTexto)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -533,12 +790,8 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
     final activa = estado == 'active';
 
     return Container(
-      decoration: BoxDecoration(
-        color: _colorSuperficie,
-        borderRadius: BorderRadius.circular(kCardRadius),
-        border: Border.all(color: _colorBorde),
-      ),
-      padding: const EdgeInsets.all(13),
+      decoration: _decoracionGlass(),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -627,33 +880,27 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
           ),
           _buildBarraPlan(),
           _buildBarraRanurasTienda(),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: _btnSecundario(
+                  texto: 'Gestionar',
+                  icono: Icons.settings_outlined,
                   onPressed: () {
                     context.push('/gestionar-tienda', extra: _miTienda);
                   },
-                  icon: const Icon(Icons.settings_outlined, size: 16),
-                  label: const Text('Gestionar',
-                      style: TextStyle(fontSize: 12.5)),
-                  style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 9)),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: FilledButton.icon(
+                child: _btnPrimario(
+                  texto: 'Analíticas',
+                  icono: Icons.bar_chart_rounded,
                   onPressed: () {
                     context.push('/vendedor/dashboard',
                         extra: {'id': _miTienda!['id_tienda']});
                   },
-                  icon: const Icon(Icons.analytics_outlined, size: 16),
-                  label: const Text('Analíticas',
-                      style: TextStyle(fontSize: 12.5)),
-                  style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 9)),
                 ),
               ),
             ],
@@ -697,43 +944,53 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
       padding: const EdgeInsets.only(top: 10),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
-          color: (_esOscuro ? Colors.white : Colors.black)
-              .withOpacity(_esOscuro ? 0.05 : 0.03),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withOpacity(0.35)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withOpacity(_esOscuro ? 0.18 : 0.13),
+              color.withOpacity(_esOscuro ? 0.06 : 0.04),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: color.withOpacity(0.28)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(icono, size: 13, color: color),
-                    const SizedBox(width: 5),
-                    Text(etiqueta,
-                        style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: _colorTexto)),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icono, size: 13, color: color),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(etiqueta,
+                      style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _colorTexto)),
                 ),
                 Text(valorDerecha,
                     style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w800,
                         color: color)),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: Container(
-                height: 7,
-                color: color.withOpacity(0.15),
+                height: 8,
+                color: color.withOpacity(0.16),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
@@ -741,18 +998,18 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
-                        gradient:
-                            LinearGradient(colors: [color.withOpacity(0.65), color]),
+                        gradient: LinearGradient(
+                            colors: [color.withOpacity(0.65), color]),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(detalle,
                 style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10, color: _colorTextoSecundario)),
+                    fontSize: 11.5, color: _colorTextoSecundario)),
           ],
         ),
       ),
@@ -851,11 +1108,7 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
   Widget _buildAfiliadoCard() {
     final a = _miAfiliado!;
     return Container(
-      decoration: BoxDecoration(
-        color: _colorSuperficie,
-        borderRadius: BorderRadius.circular(kCardRadius),
-        border: Border.all(color: _colorBorde),
-      ),
+      decoration: _decoracionGlass(),
       padding: const EdgeInsets.all(13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -895,16 +1148,10 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
             ],
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => context.push('/afiliados/perfil'),
-              icon: const Icon(Icons.visibility_outlined, size: 16),
-              label: const Text('Ver perfil completo',
-                  style: TextStyle(fontSize: 12.5)),
-              style:
-                  OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 9)),
-            ),
+          _btnSecundario(
+            texto: 'Ver perfil completo',
+            icono: Icons.visibility_outlined,
+            onPressed: () => context.push('/afiliados/perfil'),
           ),
         ],
       ),
@@ -929,7 +1176,7 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
         return _buildNegocioEstadoCard(
           color: AppColors.success,
           icono: Icons.check_circle_rounded,
-          titulo: '"${n['nombre']}" está aprobado',
+          titulo: '\"${n['nombre']}\" está aprobado',
           texto: 'Ya aparece en el mapa para siempre. Para que salga en el '
               'feed y en Anuncios, usa "Potenciar mi negocio".',
           botonTexto: 'Ver mi mini-página',
@@ -954,105 +1201,114 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
         return _buildNegocioEstadoCard(
           color: Theme.of(context).colorScheme.error,
           icono: Icons.cancel_rounded,
-          titulo: '"${n['nombre']}" fue rechazado',
-          texto: motivo == null || motivo.isEmpty
-              ? 'El admin rechazó tu negocio. Contáctanos por WhatsApp.'
+          titulo: '\"${n['nombre']}\" fue rechazado',
+          texto: motivo == null || motivo.trim().isEmpty
+              ? 'Tu negocio no cumplió las normas de publicación. '
+                  'Corrígelo y vuelve a enviarlo a revisión.'
               : 'Motivo: $motivo',
+          botonTexto: 'Editar y reenviar',
+          botonIcono: Icons.edit_rounded,
+          accion: () => _editarYReenviarNegocio(n),
+          accionesSecundarias: [
+            (
+              icono: Icons.delete_outline_rounded,
+              texto: 'Descartar',
+              accion: () => _confirmarDescartarNegocio(n),
+            ),
+          ],
         );
       case 'suspendido':
         return _buildNegocioEstadoCard(
           color: Theme.of(context).colorScheme.error,
           icono: Icons.pause_circle_rounded,
-          titulo: '"${n['nombre']}" está suspendido',
+          titulo: '\"${n['nombre']}\" está suspendido',
           texto: 'No es visible temporalmente. Contáctanos por WhatsApp.',
         );
       default:
         return _buildNegocioEstadoCard(
           color: AppColors.warm,
           icono: Icons.hourglass_top_rounded,
-          titulo: '"${n['nombre']}" está en revisión',
-          texto: 'Te llegará una notificación cuando sea aprobado.',
+          titulo: '\"${n['nombre']}\" está en revisión',
+          texto: 'Revisamos tu negocio en un máximo de 72 horas. Te '
+              'llegará una notificación con el resultado.',
         );
     }
   }
 
+  /// Tarjeta de estado del negocio (aprobado / rechazado / revisión...).
+  /// Fondo con degradado del color del estado, icono en baldosa, un
+  /// botón principal opcional y acciones secundarias opcionales.
   Widget _buildNegocioEstadoCard({
     required Color color,
     required IconData icono,
     required String titulo,
     String? texto,
     String? botonTexto,
+    IconData botonIcono = Icons.open_in_new_rounded,
     VoidCallback? accion,
     List<({IconData icono, String texto, VoidCallback accion})>?
         accionesSecundarias,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: color.withOpacity(_esOscuro ? 0.12 : 0.07),
-        borderRadius: BorderRadius.circular(kCardRadius),
-        border: Border.all(color: color.withOpacity(0.35)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withOpacity(_esOscuro ? 0.20 : 0.14),
+            color.withOpacity(_esOscuro ? 0.07 : 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: color.withOpacity(0.32)),
       ),
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(_esOscuro ? 0.25 : 0.15),
-                  borderRadius: BorderRadius.circular(9),
+                  color: color.withOpacity(_esOscuro ? 0.28 : 0.18),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icono, color: color, size: 16),
+                child: Icon(icono, color: color, size: 20),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 11),
               Expanded(
                 child: Text(titulo,
                     style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: _colorTexto,
-                        fontSize: 13)),
+                        fontSize: 14.5)),
               ),
             ],
           ),
           if (texto != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(texto,
                 style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12, color: _colorTextoSecundario, height: 1.4)),
+                    fontSize: 12.5, color: _colorTextoSecundario, height: 1.45)),
           ],
           if (botonTexto != null && accion != null) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                ),
-                onPressed: accion,
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(botonTexto, style: const TextStyle(fontSize: 12.5)),
-              ),
+            const SizedBox(height: 12),
+            _btnPrimario(
+              texto: botonTexto,
+              icono: botonIcono,
+              color: color,
+              onPressed: accion,
             ),
           ],
           if (accionesSecundarias != null && accionesSecundarias.isNotEmpty)
             for (final a in accionesSecundarias) ...[
-              const SizedBox(height: 7),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: color,
-                    side: BorderSide(color: color.withOpacity(0.5)),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                  ),
-                  onPressed: a.accion,
-                  icon: Icon(a.icono, size: 16),
-                  label: Text(a.texto, style: const TextStyle(fontSize: 12.5)),
-                ),
+              const SizedBox(height: 8),
+              _btnSecundario(
+                texto: a.texto,
+                icono: a.icono,
+                color: color,
+                onPressed: a.accion,
               ),
             ],
         ],
@@ -1060,169 +1316,135 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
     );
   }
 
+  /// CTA de registro: el registro es GRATIS; se paga solo por promocionar.
   Widget _buildNegocioCtaCard() {
     return Container(
       decoration: BoxDecoration(
-        color: _kVerdeNegocio.withOpacity(_esOscuro ? 0.12 : 0.07),
-        borderRadius: BorderRadius.circular(kCardRadius),
-        border: Border.all(color: _kVerdeNegocio.withOpacity(0.35)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            _kVerdeNegocio.withOpacity(_esOscuro ? 0.22 : 0.16),
+            AppColors.primary.withOpacity(_esOscuro ? 0.10 : 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _kVerdeNegocio.withOpacity(0.32)),
       ),
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: _kVerdeNegocio.withOpacity(_esOscuro ? 0.25 : 0.15),
-                  borderRadius: BorderRadius.circular(9),
+                  color: _kVerdeNegocio.withOpacity(_esOscuro ? 0.30 : 0.18),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.campaign_rounded,
-                    color: _kVerdeNegocio, size: 16),
+                child: const Icon(Icons.trending_up_rounded,
+                    color: _kVerdeNegocio, size: 22),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text('¿Quieres que te encuentren?',
                     style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: _colorTexto,
-                        fontSize: 13)),
+                        fontSize: 15.5)),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Registra tu negocio o un evento puntual para aparecer en el '
-            'mapa y en el feed.',
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: 12, color: _colorTextoSecundario, height: 1.4),
-          ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _kVerdeNegocio,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-              ),
-              onPressed: _elegirTipoYRegistrar,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-              label: const Text('Empezar', style: TextStyle(fontSize: 12.5)),
-            ),
+          Text(
+            'Publica tu negocio GRATIS y aparece en el mapa de Al Lado: '
+            'los usuarios te encuentran y te piden servicios directamente '
+            'desde ahí.',
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5, color: _colorTextoSecundario, height: 1.45),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Para llegar a más gente, elige un paquete de ranuras y tu '
+            'negocio saldrá también en el feed y en los anuncios sociales.',
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5, color: _colorTextoSecundario, height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          _btnPrimario(
+            texto: 'Empezar',
+            icono: Icons.arrow_forward_rounded,
+            color: _kVerdeNegocio,
+            onPressed: _registrarNegocio,
           ),
         ],
       ),
     );
   }
 
-  Future<void> _elegirTipoYRegistrar() async {
-    final tipo = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('¿Qué quieres promocionar?',
-                  style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
-                      color: _colorTexto)),
-              const SizedBox(height: 14),
-              _opcionTipoNegocio(
-                icono: Icons.storefront_rounded,
-                titulo: 'Mi negocio',
-                subtitulo: 'Barbería, taller, consultorio... permanente.',
-                onTap: () => Navigator.of(ctx).pop('negocio'),
-              ),
-              const SizedBox(height: 10),
-              _opcionTipoNegocio(
-                icono: Icons.celebration_rounded,
-                titulo: 'Un evento o fiesta',
-                subtitulo: 'Fiesta, venta de garaje, rifa... puntual.',
-                onTap: () => Navigator.of(ctx).pop('evento'),
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _registrarNegocio() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const OnboardingNegocioScreen()),
     );
-    if (tipo == null || !mounted) return;
+    await NegocioStateService.instance.refrescar();
+  }
+
+  Future<void> _editarYReenviarNegocio(Map<String, dynamic> negocio) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => OnboardingNegocioScreen(tipoInicial: tipo),
+        builder: (_) => OnboardingNegocioScreen(negocioRechazado: negocio),
       ),
     );
     await NegocioStateService.instance.refrescar();
   }
 
-  Widget _opcionTipoNegocio({
-    required IconData icono,
-    required String titulo,
-    required String subtitulo,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: _kVerdeNegocio.withOpacity(_esOscuro ? 0.12 : 0.07),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _kVerdeNegocio.withOpacity(_esOscuro ? 0.25 : 0.15),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(icono, color: _kVerdeNegocio, size: 18),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titulo,
-                        style: GoogleFonts.plusJakartaSans(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            color: _colorTexto)),
-                    const SizedBox(height: 2),
-                    Text(subtitulo,
-                        style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            color: _colorTextoSecundario,
-                            height: 1.3)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 18),
-            ],
-          ),
+  Future<void> _confirmarDescartarNegocio(Map<String, dynamic> negocio) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('¿Descartar "${negocio['nombre']}"?',
+            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+        content: Text(
+          'Se borrará este registro por completo. Podrás registrar tu '
+          'negocio de nuevo cuando quieras.',
+          style: GoogleFonts.plusJakartaSans(height: 1.45),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Descartar'),
+          ),
+        ],
       ),
     );
+    if (ok != true || !mounted) return;
+
+    try {
+      await NegocioStateService.instance.descartar();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Negocio descartado.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(e.toString().replaceFirst('Exception: ', '')),
+        duration: const Duration(seconds: 6),
+      ));
+    }
   }
 
   Widget _buildCuentaVaciaCard() {
     return Container(
-      decoration: BoxDecoration(
-        color: _colorSuperficie,
-        borderRadius: BorderRadius.circular(kCardRadius),
-        border: Border.all(color: _colorBorde),
-      ),
+      decoration: _decoracionGlass(),
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
@@ -1236,13 +1458,10 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                 color: _colorTextoSecundario, fontSize: 12.5),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => context.push('/crear-tienda'),
-              icon: const Icon(Icons.add_business_outlined, size: 18),
-              label: const Text('Crear tienda'),
-            ),
+          _btnPrimario(
+            texto: 'Crear tienda',
+            icono: Icons.add_business_outlined,
+            onPressed: () => context.push('/crear-tienda'),
           ),
         ],
       ),
@@ -1288,33 +1507,57 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
           MediaQuery.of(context).padding.bottom + 96,
         ),
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(_esOscuro ? 0.12 : 0.07),
-              borderRadius: BorderRadius.circular(kCardRadius),
-              border: Border.all(color: AppColors.primary.withOpacity(0.3)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.rocket_launch_rounded,
-                    color: AppColors.primary, size: 17),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    '¿Vas a vender algo puntual? Publica un anuncio '
-                    'independiente sin tienda ni negocio.',
-                    style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        color: _colorTextoSecundario,
-                        height: 1.35),
+          Material(
+            color: Colors.transparent,
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.primary.withOpacity(_esOscuro ? 0.22 : 0.14),
+                    AppColors.primary.withOpacity(_esOscuro ? 0.10 : 0.06),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(20),
+                border:
+                    Border.all(color: AppColors.primary.withOpacity(0.30)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => const StandaloneAnuncioScreen()),
+                  );
+                  await _recargarAnuncios();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.rocket_launch_rounded,
+                          color: AppColors.primary, size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '¿Vas a vender algo puntual? Publica un anuncio '
+                          'independiente sin tienda ni negocio.',
+                          style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12.5,
+                              color: _colorTextoSecundario,
+                              height: 1.4),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.primary, size: 22),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
           // ---------- Compras pendientes de verificación ----------
           FutureBuilder<List<Map<String, dynamic>>>(
@@ -1373,11 +1616,7 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
               if (max <= 0) {
                 return Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: _colorSuperficie,
-                    borderRadius: BorderRadius.circular(kCardRadius),
-                    border: Border.all(color: _colorBorde),
-                  ),
+                  decoration: _decoracionGlass(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1405,18 +1644,13 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                             height: 1.4),
                       ),
                       const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            await mostrarPlanesStandaloneSheet(context,
-                                onCompraRegistrada: _recargarAnuncios);
-                          },
-                          icon:
-                              const Icon(Icons.local_offer_rounded, size: 17),
-                          label: const Text('Ver planes disponibles',
-                              style: TextStyle(fontSize: 12.5)),
-                        ),
+                      _btnPrimario(
+                        texto: 'Ver planes disponibles',
+                        icono: Icons.local_offer_rounded,
+                        onPressed: () async {
+                          await mostrarPlanesStandaloneSheet(context,
+                              onCompraRegistrada: _recargarAnuncios);
+                        },
                       ),
                     ],
                   ),
@@ -1437,12 +1671,8 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
               }
 
               return Container(
-                decoration: BoxDecoration(
-                  color: _colorSuperficie,
-                  borderRadius: BorderRadius.circular(kCardRadius),
-                  border: Border.all(color: _colorBorde),
-                ),
-                padding: const EdgeInsets.all(13),
+                decoration: _decoracionGlass(),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1515,22 +1745,20 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                     Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: _btnSecundario(
+                            texto: 'Más ranuras',
+                            icono: Icons.add_rounded,
                             onPressed: () async {
                               await mostrarPlanesStandaloneSheet(context,
                                   onCompraRegistrada: _recargarAnuncios);
                             },
-                            icon: const Icon(Icons.add_rounded, size: 15),
-                            label: const Text('Más ranuras',
-                                style: TextStyle(fontSize: 11.5)),
-                            style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 8)),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: FilledButton.icon(
+                          child: _btnPrimario(
+                            texto: 'Crear anuncio',
+                            icono: Icons.add_circle_outline_rounded,
                             onPressed: () async {
                               await Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -1540,40 +1768,80 @@ class _MiPerfilScreenState extends State<MiPerfilScreen>
                               );
                               await _recargarAnuncios();
                             },
-                            icon: const Icon(Icons.add_circle_outline_rounded,
-                                size: 15),
-                            label: const Text('Crear anuncio',
-                                style: TextStyle(fontSize: 11.5)),
-                            style: FilledButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 8)),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          await mostrarGestionarAnunciosStandaloneSheet(
-                              context);
-                          await _recargarAnuncios();
-                        },
-                        icon: const Icon(
-                            Icons.inventory_2_outlined, size: 15),
-                        label: const Text('Mis anuncios independientes',
-                            style: TextStyle(fontSize: 11.5)),
-                        style: OutlinedButton.styleFrom(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 8)),
-                      ),
+                    const SizedBox(height: 10),
+                    _btnSecundario(
+                      texto: 'Mis anuncios independientes',
+                      icono: Icons.inventory_2_outlined,
+                      onPressed: () async {
+                        await mostrarGestionarAnunciosStandaloneSheet(context);
+                        await _recargarAnuncios();
+                      },
                     ),
                   ],
                 ),
               );
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fondo de la pantalla: degradado azul muy suave + dos manchas
+/// difuminadas (radiales, sin BackdropFilter => barato de renderizar).
+class _FondoPerfil extends StatelessWidget {
+  final bool oscuro;
+  const _FondoPerfil({required this.oscuro});
+
+  Widget _mancha(Color c, double d, double opacidad) {
+    return Container(
+      width: d,
+      height: d,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [c.withOpacity(opacidad), c.withOpacity(0)],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).scaffoldBackgroundColor;
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: oscuro
+                      ? [base, base]
+                      : const [
+                          Color(0xFFEAF1FF),
+                          Color(0xFFF5F8FF),
+                          Color(0xFFFFFFFF),
+                        ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+              top: -90,
+              right: -70,
+              child: _mancha(AppColors.primary, 300, oscuro ? 0.22 : 0.30)),
+          Positioned(
+              top: 300,
+              left: -120,
+              child: _mancha(AppColors.primary, 280, oscuro ? 0.10 : 0.12)),
         ],
       ),
     );

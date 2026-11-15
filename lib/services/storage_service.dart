@@ -27,11 +27,13 @@
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import '../core/foto_archivo.dart';
 import '../core/imagekit_config.dart';
 import '../core/supabase_client.dart';
 
@@ -78,7 +80,7 @@ class StorageService {
       imageQuality: 90,
     );
     if (archivo == null) return null;
-    return File(archivo.path);
+    return archivoDesdeXFile(archivo);
   }
 
   /// Igual que [elegirFoto], pero ANTES pregunta de dónde sacar la
@@ -140,6 +142,15 @@ class StorageService {
     required String nombreArchivo,
     required _PresetCompresion preset,
   }) async {
+    // WEB: no hay rutas de archivo ni carpeta temporal -> flujo con bytes.
+    if (kIsWeb) {
+      return _subirWeb(
+        archivo: archivo,
+        carpeta: carpeta,
+        nombreArchivo: nombreArchivo,
+        preset: preset,
+      );
+    }
     final comprimido = await _comprimir(archivo, preset);
     final creds = await _pedirCredencialesFirma();
 
@@ -153,6 +164,59 @@ class StorageService {
           ..fields['useUniqueFileName'] = 'false'
           ..files
               .add(await http.MultipartFile.fromPath('file', comprimido.path));
+
+    final streamed = await request.send();
+    final body = await streamed.stream.bytesToString();
+
+    if (streamed.statusCode != 200) {
+      throw Exception(
+          'Error al subir a ImageKit (${streamed.statusCode}): $body');
+    }
+
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    final url = json['url'] as String?;
+    if (url == null) {
+      throw Exception('ImageKit no devolvió una URL válida: $body');
+    }
+    return url;
+  }
+
+  /// SOLO WEB. Misma subida a ImageKit (mismo endpoint, mismas
+  /// credenciales firmadas), pero trabajando en memoria: lee la foto
+  /// como bytes, la comprime con compressWithList y la manda con
+  /// MultipartFile.fromBytes. El flujo de Android/iOS (_subir) no usa esto.
+  Future<String> _subirWeb({
+    required File archivo,
+    required String carpeta,
+    required String nombreArchivo,
+    required _PresetCompresion preset,
+  }) async {
+    var bytes = await leerBytes(archivo);
+    try {
+      bytes = await FlutterImageCompress.compressWithList(
+        bytes,
+        quality: preset.calidad,
+        minWidth: preset.maxLado,
+        minHeight: preset.maxLado,
+        format: CompressFormat.jpeg,
+        keepExif: false,
+      ).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      // Si el navegador no puede comprimir, se sube la original
+      // (image_picker ya la limitó a 1600 px de ancho).
+    }
+    final creds = await _pedirCredencialesFirma();
+
+    final request = http.MultipartRequest('POST', Uri.parse(_kUploadUrl))
+      ..fields['publicKey'] = ImageKitConfig.publicKey
+      ..fields['signature'] = creds['signature'] as String
+      ..fields['expire'] = '${creds['expire']}'
+      ..fields['token'] = creds['token'] as String
+      ..fields['fileName'] = nombreArchivo
+      ..fields['folder'] = '/$carpeta'
+      ..fields['useUniqueFileName'] = 'false'
+      ..files.add(http.MultipartFile.fromBytes('file', bytes,
+          filename: nombreArchivo));
 
     final streamed = await request.send();
     final body = await streamed.stream.bytesToString();

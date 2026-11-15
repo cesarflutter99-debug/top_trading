@@ -16,6 +16,7 @@ import 'services/pending_actions_queue.dart';
 import 'services/push_messaging_service.dart';
 import 'services/deep_link_service.dart';
 import 'widgets/offline_banner.dart';
+import 'widgets/banner_descarga_web.dart';
 import 'widgets/mantenimiento_gate.dart';
 
 // AppColors y kCardRadius ahora viven en core/app_colors.dart -- se
@@ -59,7 +60,10 @@ Future<void> main() async {
   // escuchar desde el arranque para navegar cuando tocan un link
   // compartido. Comparte el singleton de AppLinks con supabase_flutter
   // (login), así que no interfiere con el callback de auth.
-  try { DeepLinkService.instance.iniciar(); } catch (e) { debugPrint('DeepLink iniciar: $e'); }
+  // En web no hace falta: el navegador ya entra por la URL y GoRouter la resuelve.
+  if (!kIsWeb) {
+    try { DeepLinkService.instance.iniciar(); } catch (e) { debugPrint('DeepLink iniciar: $e'); }
+  }
   // Restaura el tema (claro/oscuro) guardado antes de pintar la app,
   // para que el modo oscuro se preserve entre sesiones sin parpadeo.
   final themeProvider = ThemeProvider();
@@ -96,8 +100,17 @@ class TopTradingApp extends StatelessWidget {
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: themeProvider.themeMode,
       routerConfig: router,
-      builder: (context, child) =>
-          MantenimientoGate(child: child ?? const SizedBox()),
+      builder: (context, child) {
+        final contenido = MantenimientoGate(child: child ?? const SizedBox());
+        // WEB: barra superior para descargar la app Android.
+        if (!kIsWeb) return contenido;
+        return Column(
+          children: [
+            const BannerDescargaWeb(),
+            Expanded(child: contenido),
+          ],
+        );
+      },
     );
   }
 }

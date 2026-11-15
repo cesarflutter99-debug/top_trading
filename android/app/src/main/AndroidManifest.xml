@@ -131,6 +131,16 @@
                       android:pathPrefix="/afiliado" />
             </intent-filter>
 
+            <!-- App Links (https): abrir la app en un negocio -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                      android:host="al-lado.elcesarrecord.workers.dev"
+                      android:pathPrefix="/negocio" />
+            </intent-filter>
+
         </activity>
 
         <meta-data

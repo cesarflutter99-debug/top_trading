@@ -7,6 +7,11 @@
 //
 // Guardado: reemplazo completo de la lista vía RLS del dueño; si todas
 // las filas quedan vacías se ELIMINA la lista (null en jsonb).
+//
+// FIX (2026-11): el registro de negocio guarda cada fila como
+// {item, precio} pero esta hoja solo leía 'nombre', así que los servicios
+// creados en el onboarding aparecían con el nombre vacío al editarlos.
+// Ahora se lee item ?? nombre (se sigue guardando 'nombre').
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -53,8 +58,10 @@ class _ServiciosNegocioSheetState extends State<_ServiciosNegocioSheet> {
       for (final item in raw) {
         if (item is! Map) continue;
         _filas.add((
-          TextEditingController(text: item['nombre']?.toString() ?? ''),
-          TextEditingController(text: item['precio']?.toString() ?? ''),
+          TextEditingController(
+              text: (item['nombre'] ?? item['item'])?.toString() ?? ''),
+          TextEditingController(
+              text: (item['precio'] ?? item['precio_texto'])?.toString() ?? ''),
         ));
       }
     }
@@ -132,11 +139,11 @@ class _ServiciosNegocioSheetState extends State<_ServiciosNegocioSheet> {
           fillColor: theme.colorScheme.surfaceContainerHighest
               .withOpacity(esOscuro ? 0.4 : 1),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
           ),
           contentPadding:
-              const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+              const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
         );
 
     return Padding(
@@ -167,6 +174,9 @@ class _ServiciosNegocioSheetState extends State<_ServiciosNegocioSheet> {
               padding: const EdgeInsets.fromLTRB(20, 14, 12, 0),
               child: Row(
                 children: [
+                  const Icon(Icons.content_cut_rounded,
+                      size: 20, color: _kVerde),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text('Servicios y precios',
                         style: GoogleFonts.inter(
@@ -249,6 +259,10 @@ class _ServiciosNegocioSheetState extends State<_ServiciosNegocioSheet> {
                             IconButton(
                               tooltip: 'Eliminar servicio',
                               onPressed: () => _quitarFila(idx),
+                              style: IconButton.styleFrom(
+                                backgroundColor:
+                                    Colors.redAccent.withOpacity(0.10),
+                              ),
                               icon: const Icon(Icons.delete_outline_rounded,
                                   color: Colors.redAccent),
                             ),
@@ -273,7 +287,7 @@ class _ServiciosNegocioSheetState extends State<_ServiciosNegocioSheet> {
                           backgroundColor: _kVerde,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                              borderRadius: BorderRadius.circular(16)),
                         ),
                         onPressed: _guardando ? null : _guardar,
                         icon: _guardando

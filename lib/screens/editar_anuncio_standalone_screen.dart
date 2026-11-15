@@ -21,6 +21,7 @@
 //     red de seguridad que ya usa AnunciosService.eliminarAnuncio().
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -188,7 +189,7 @@ class _EditarAnuncioStandaloneScreenState
     final radius = BorderRadius.circular(16);
     Widget contenido;
     if (_imagenNueva != null) {
-      contenido = Image.file(_imagenNueva!, fit: BoxFit.cover);
+      contenido = imagenArchivo(_imagenNueva!, fit: BoxFit.cover);
     } else if (_imagenActual != null) {
       contenido = Image.network(
         _imagenActual!,

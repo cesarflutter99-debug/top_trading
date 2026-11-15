@@ -12,6 +12,7 @@
 //   - mi_perfil_screen.dart (tab Anuncios, botón "Gestionar")
 
 import 'dart:io';
+import '../core/foto_archivo.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/app_colors.dart';
@@ -224,7 +225,7 @@ class _GestionarAnunciosStandaloneSheetState
                           height: 52,
                           color: AppColors.primary.withOpacity(0.08),
                           child: nuevaImagen != null
-                              ? Image.file(nuevaImagen!, fit: BoxFit.cover)
+                              ? imagenArchivo(nuevaImagen!, fit: BoxFit.cover)
                               : ((a['imagen_url'] as String?)?.isNotEmpty ==
                                       true)
                                   ? Image.network(a['imagen_url'],

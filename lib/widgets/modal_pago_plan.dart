@@ -5,9 +5,11 @@
 // vez). Antes era una clase privada (_ModalPagoPlan) y solo se podía
 // usar dentro de ese archivo; ahora es pública (ModalPagoPlan).
 //
-// Requiere que la tienda YA EXISTA en Supabase (necesita tienda['id_tienda']
-// real) -- si se usa en el flujo de registro nuevo, primero hay que crear
-// la tienda y luego abrir este modal con la tienda ya creada.
+// Dos modos:
+//   - Tienda existente (cambio de plan): tienda trae 'id_tienda' real.
+//   - Tienda NUEVA (registro, /pago-plan): tienda trae solo los datos del
+//     formulario, SIN 'id_tienda'. La tienda se crea en _verificarPago(),
+//     justo antes de abrir WhatsApp, y no antes.
 //
 // OFFLINE (2026-08): esta acción NUNCA se encola en PendingActionsQueue.
 // A diferencia de otras acciones (marcar vendido, crear producto, etc.),
@@ -29,6 +31,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/app_colors.dart';
 import '../core/supabase_client.dart';
 import '../services/tiendas_service.dart';
+import '../services/tienda_state_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/currency_service.dart';
 import 'fila_dato_copiable.dart';
@@ -72,6 +75,12 @@ class ModalPagoPlan extends StatefulWidget {
 
 class _ModalPagoPlanState extends State<ModalPagoPlan> {
   bool _procesando = false;
+  // Tienda nueva: aún no existe en la BD (no hay id_tienda). Se crea al
+  // verificar el pago.
+  bool get _tiendaPorCrear => widget.tienda['id_tienda'] == null;
+  // Id de la tienda recién creada; evita crear otra si el usuario
+  // reintenta tras un fallo posterior (ej. al abrir WhatsApp).
+  String? _idTiendaCreada;
   final _codigoAfiliadoCtrl = TextEditingController();
   Timer? _debounceTimer;
   // '', 'validando', 'valido', 'invalido', 'propio', 'usado'
@@ -314,6 +323,31 @@ class _ModalPagoPlanState extends State<ModalPagoPlan> {
 
     setState(() => _procesando = true);
     try {
+      // Tienda nueva: se crea AQUÍ, en el momento de verificar el pago
+      // (cuando se dispara el mensaje a WhatsApp), no antes.
+      if (_tiendaPorCrear && _idTiendaCreada == null) {
+        final d = widget.tienda;
+        _idTiendaCreada = await widget.tiendasService.crearTienda(
+          nombre: d['nombre'] as String,
+          nombrePropietario: d['nombre_propietario'] as String,
+          telefonoWhatsapp: d['telefono_whatsapp'] as String,
+          provincia: d['provincia'] as String,
+          municipio: d['municipio'] as String,
+          lat: (d['latitud'] as num).toDouble(),
+          lon: (d['longitud'] as num).toDouble(),
+          plan: (widget.plan['codigo'] as String?) ??
+              (d['plan'] as String? ?? 'basic'),
+          codigoAfiliado: (codigoAfiliado != null &&
+                  codigoAfiliado.isNotEmpty &&
+                  idAfiliado != null)
+              ? codigoAfiliado
+              : null,
+          categoria: d['categoria'] as String?,
+        );
+        // Que "Mi Tienda" ya muestre el panel (en revisión) al llegar a /home.
+        await TiendaStateService.instance.refrescar();
+      }
+
       // FIX (solicitud duplicada): cuando este modal se abre desde el
       // onboarding recién terminado (esPantallaCompleta == true), la
       // tienda YA se creó con su plan -- ya aparece en "Tiendas
@@ -332,7 +366,8 @@ class _ModalPagoPlanState extends State<ModalPagoPlan> {
           comisionUsd: _tieneCupon ? _comisionUsd : null,
           codigoAfiliado: codigoAfiliado,
         );
-      } else if (codigoAfiliado != null &&
+      } else if (!_tiendaPorCrear &&
+          codigoAfiliado != null &&
           codigoAfiliado.isNotEmpty &&
           idAfiliado != null) {
         // FIX (comisión no acreditada en onboarding): la tienda nueva se
@@ -374,7 +409,7 @@ class _ModalPagoPlanState extends State<ModalPagoPlan> {
         return;
       }
 
-      final idTienda = widget.tienda['id_tienda'] ?? '';
+      final idTienda = _idTiendaCreada ?? widget.tienda['id_tienda'] ?? '';
       // El UUID completo es incómodo de leer/copiar en un chat de
       // WhatsApp -- se usa un código corto (primeros 8 caracteres,
       // en mayúsculas) solo como referencia legible entre admin y

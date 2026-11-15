@@ -1,0 +1,8 @@
+{
+  "name": "al-ladoweb",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./build/web",
+    "not_found_handling": "single-page-application"
+  }
+}

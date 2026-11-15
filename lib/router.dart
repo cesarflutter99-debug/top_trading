@@ -379,7 +379,10 @@ final GoRouter router = GoRouter(
   ),
 );
 
-/// Pantalla de pago del plan tras crear la tienda en el onboarding.
+/// Pantalla de pago del plan del onboarding. La tienda todavía NO existe:
+/// recibe los datos del formulario (extra['datosTienda']) y ModalPagoPlan
+/// la crea al verificar el pago. Si llega extra['idTienda'] (flujo
+/// antiguo) carga esa tienda ya existente.
 class _PagoPlanScreen extends StatefulWidget {
   final Map<String, dynamic> extra;
   const _PagoPlanScreen({required this.extra});
@@ -397,10 +400,18 @@ class _PagoPlanScreenState extends State<_PagoPlanScreen> {
     super.initState();
     final tiendasService = TiendasService();
     final idTienda = widget.extra['idTienda'] as String?;
+    final datosTienda = widget.extra['datosTienda'] as Map<String, dynamic>?;
     final codigoPlan = widget.extra['plan'] as String? ?? 'basic';
-    _tienda = idTienda == null
-        ? Future.value(null)
-        : tiendasService.obtenerTiendaPorId(idTienda);
+    if (datosTienda != null) {
+      // Tienda aún no creada: sin id_tienda, ModalPagoPlan sabe que debe
+      // crearla al tocar "Verificar Pago".
+      _tienda = Future<Map<String, dynamic>?>.value(
+          {...datosTienda, 'plan': codigoPlan});
+    } else {
+      _tienda = idTienda == null
+          ? Future<Map<String, dynamic>?>.value(null)
+          : tiendasService.obtenerTiendaPorId(idTienda);
+    }
     _plan = tiendasService.obtenerPlanesActivos().then((planes) {
       for (final p in planes) {
         if ((p['codigo'] as String? ?? '') == codigoPlan) return p;

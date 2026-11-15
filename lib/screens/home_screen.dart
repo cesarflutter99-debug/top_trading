@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'gestionar_planes_screen.dart';
 import 'standalone_anuncio_screen.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -342,7 +343,8 @@ class HomeScreenState extends State<HomeScreen> {
       await supabase.auth.signOut();
       NotificacionesService.instance.limpiar();
       AnunciosStateService.instance.limpiar();
-      await PushMessagingService.instance.limpiarToken();
+      // WEB: no hay Firebase/FCM (main.dart lo omite) -> no tocar el servicio push.
+      if (!kIsWeb) await PushMessagingService.instance.limpiarToken();
       if (mounted) {
         context.go('/');
       }

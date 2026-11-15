@@ -30,9 +30,18 @@ class ConnectivityService extends ChangeNotifier {
   Future<void> _verificar() async {
     bool nuevo;
     try {
-      final r = await InternetAddress.lookup('supabase.co')
-          .timeout(const Duration(seconds: 4));
-      nuevo = r.isNotEmpty && r.first.rawAddress.isNotEmpty;
+      if (kIsWeb) {
+        // WEB: InternetAddress.lookup no existe en el navegador; se
+        // confía en connectivity_plus (el navegador sabe si hay red).
+        final dynamic estado = await Connectivity().checkConnectivity();
+        nuevo = estado is List
+            ? !estado.contains(ConnectivityResult.none)
+            : estado != ConnectivityResult.none;
+      } else {
+        final r = await InternetAddress.lookup('supabase.co')
+            .timeout(const Duration(seconds: 4));
+        nuevo = r.isNotEmpty && r.first.rawAddress.isNotEmpty;
+      }
     } catch (_) {
       nuevo = false;
     }

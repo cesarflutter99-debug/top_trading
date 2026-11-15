@@ -4,13 +4,14 @@
 //
 // TODO(dominio): cuando tengas el dominio, cambia SOLO este valor por
 // tu subdominio (ej. 'app.tudominio.com') y súbelo también a:
-//   - AndroidManifest.xml  -> android:host (2 intents: tienda/anuncio/afiliado)
+//   - AndroidManifest.xml  -> android:host (intents: tienda/anuncio/afiliado/negocio)
 //   - assetlinks.json       -> host https://<subdominio>/.well-known/assetlinks.json
 //   - Runner.entitlements   -> applinks:<subdominio>
 //   - AASA (iOS)            -> https://<subdominio>/.well-known/apple-app-site-association
 //
 // Los links quedan así: https://<subdominio>/tienda/{id}[?producto={id}],
-// https://<subdominio>/anuncio/{id}, https://<subdominio>/afiliado/{codigo}.
+// https://<subdominio>/anuncio/{id}, https://<subdominio>/afiliado/{codigo},
+// https://<subdominio>/negocio/{id}.
 // Dominio de la página de descarga (Cloudflare Worker). Los enlaces
 // compartidos usan este dominio para que, si la app está instalada,
 // Android/iOS abra la app directamente (App Links / Universal Links);
@@ -31,3 +32,10 @@ String kEnlaceAnuncio(String idAnuncio) =>
 /// Link https al código de afiliado.
 String kEnlaceAfiliado(String codigo) =>
     'https://$kDominioAppLinks/afiliado/$codigo';
+
+/// Link https a un negocio.
+String kEnlaceNegocio(String idNegocio) =>
+    'https://$kDominioAppLinks/negocio/$idNegocio';
+
+/// Link https a una página de descarga (usa el mismo dominio).
+String kEnlaceDescarga() => 'https://$kDominioAppLinks/descargar';
