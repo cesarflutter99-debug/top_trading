@@ -52,3 +52,9 @@ android/key.properties
 *.jks
 *.keystore
 al-lado.apk
+
+.wrangler/
+*.zip
+*.exe
+resultado.txt
+al-lado.apk
