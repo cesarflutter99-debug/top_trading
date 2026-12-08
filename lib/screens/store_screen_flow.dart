@@ -48,6 +48,7 @@ import '../services/currency_service.dart';
 import '../services/tiendas_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/boton_favorito.dart';
+import '../widgets/catalogo_filtros.dart';
 
 enum _OrdenCatalogo { relevancia, menorPrecio, mayorPrecio }
 
@@ -156,6 +157,15 @@ class _StoreScreenState extends State<StoreScreen> {
   final GlobalKey _destacadoKey = GlobalKey();
   _OrdenCatalogo _orden = _OrdenCatalogo.relevancia;
 
+  // Presentación del catálogo (solo UI): búsqueda local, categoría
+  // elegida (clave normalizada; null = «Todos») y cuántos productos se
+  // muestran. «Ver más productos» suma otros 4.
+  static const int _kPorPagina = 4;
+  final _busquedaCtrl = TextEditingController();
+  String _busqueda = '';
+  String? _categoriaSel;
+  int _visibles = _kPorPagina;
+
   // FIX (compartir): copia de los datos de la tienda disponible fuera
   // del FutureBuilder, para armar el mensaje de compartir sin
   // depender de que el snapshot todavía tenga datos en pantalla (por
@@ -186,6 +196,12 @@ class _StoreScreenState extends State<StoreScreen> {
     _tiendaFuture = _cargarTienda();
     _productosFuture = _cargarProductos();
     _ventasFuture = _tiendasService.contarVentasDelMes(widget.idTienda);
+  }
+
+  @override
+  void dispose() {
+    _busquedaCtrl.dispose();
+    super.dispose();
   }
 
   Future<Map<String, dynamic>> _cargarTienda() async {
@@ -411,85 +427,169 @@ class _StoreScreenState extends State<StoreScreen> {
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Productos',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 22,
-                                  color: _colorTexto)),
-                          _buildSelectorOrden(),
-                        ],
-                      ),
-                    ),
-                  ),
-                  FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _productosFuture,
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData) {
-                        return const SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Center(child: CircularProgressIndicator()),
-                          ),
-                        );
-                      }
-                      final productos = _ordenar(snapshot.data!);
-                      if (productos.isEmpty) {
-                        return SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Center(
-                              child: Text(
-                                  'Esta tienda no tiene productos '
-                                  'todavía',
-                                  style:
-                                      TextStyle(color: _colorTextoSecundario)),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                            maxWidth: kAnchoMaxContenido),
+                        child: FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _productosFuture,
+                      builder: (context, snapshot) {
+                        Widget encabezado() => Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('Productos',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 20,
+                                        color: _colorTexto)),
+                                _buildSelectorOrden(),
+                              ],
+                            );
+                        if (!snapshot.hasData) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                            child: Column(
+                              children: [
+                                encabezado(),
+                                const Padding(
+                                  padding: EdgeInsets.all(32),
+                                  child: Center(
+                                      child: CircularProgressIndicator()),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        final todos = snapshot.data!;
+                        if (todos.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                            child: Column(
+                              children: [
+                                encabezado(),
+                                Padding(
+                                  padding: const EdgeInsets.all(32),
+                                  child: Center(
+                                    child: Text(
+                                        'Esta tienda no tiene productos '
+                                        'todavía',
+                                        style: TextStyle(
+                                            color: _colorTextoSecundario)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        // Solo presentación: categorías reales de esta
+                        // tienda, filtro local por nombre y paginación
+                        // visual (de 4 en 4) sobre la lista ya cargada.
+                        final categorias = categoriasDeProductos(todos);
+                        final claveSel =
+                            categorias.any((c) => c.clave == _categoriaSel)
+                                ? _categoriaSel
+                                : null;
+                        final productos = filtrarCatalogo(_ordenar(todos),
+                            categoriaClave: claveSel, busqueda: _busqueda);
+                        // Si se llegó desde un enlace a un producto
+                        // concreto, debe quedar visible aunque no entre en
+                        // la primera página.
+                        var visibles = _visibles;
+                        if (widget.productoDestacadoId != null) {
+                          final idx = productos.indexWhere((p) =>
+                              p['id_producto'] == widget.productoDestacadoId);
+                          if (idx >= visibles) visibles = idx + 1;
+                        }
+                        final mostrados = productos.take(visibles).toList();
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
+                          child: FondoVidrioCatalogo(
+                            child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              BuscadorCatalogo(
+                                controller: _busquedaCtrl,
+                                hint: 'Buscar productos en esta tienda...',
+                                onChanged: (v) => setState(() {
+                                  _busqueda = v;
+                                  _visibles = _kPorPagina;
+                                }),
+                              ),
+                              const SizedBox(height: 10),
+                              BarraCategoriasCatalogo(
+                                categorias: categorias,
+                                seleccionada: claveSel,
+                                onSeleccion: (c) => setState(() {
+                                  _categoriaSel = c;
+                                  _visibles = _kPorPagina;
+                                }),
+                              ),
+                              const SizedBox(height: 18),
+                              encabezado(),
+                              const SizedBox(height: 16),
+                              if (productos.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.all(32),
+                                  child: Center(
+                                    child: Text(
+                                        'No hay productos que coincidan.',
+                                        style: TextStyle(
+                                            color: _colorTextoSecundario)),
+                                  ),
+                                )
+                              else
+                                LayoutBuilder(
+                                  builder: (context, caja) => GridView.builder(
+                                    shrinkWrap: true,
+                                    clipBehavior: Clip.none,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate: delegadoGridCatalogo(
+                                        caja.maxWidth,
+                                        ratioMovil: 0.64),
+                                    itemCount: mostrados.length,
+                                    itemBuilder: (context, i) {
+                                      final p = mostrados[i];
+                                      final esDestacado = p['id_producto'] ==
+                                          widget.productoDestacadoId;
+                                      return Container(
+                                        key: esDestacado ? _destacadoKey : null,
+                                        child: _ProductoCardChica(
+                                          producto: p,
+                                          destacado: esDestacado,
+                                          enCarrito: CartService.instance
+                                              .cantidadDe(p['id_producto']),
+                                          primary: primary,
+                                          colorSuperficie: _colorSuperficie,
+                                          colorBorde: _colorBorde,
+                                          colorTexto: _colorTexto,
+                                          colorTextoSecundario:
+                                              _colorTextoSecundario,
+                                          onTap: () => _abrirDetalleProducto(p),
+                                          onAgregarRapido: () =>
+                                              _agregarRapido(p),
+                                          onCompartir: () =>
+                                              _compartirProducto(p),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              if (productos.length > mostrados.length) ...[
+                                const SizedBox(height: 14),
+                                BotonVerMasProductos(
+                                  onPressed: () => setState(
+                                      () => _visibles = visibles + _kPorPagina),
+                                ),
+                              ],
+                            ],
                             ),
                           ),
                         );
-                      }
-                      return SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: 0.62,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, i) {
-                              final p = productos[i];
-                              final esDestacado = p['id_producto'] ==
-                                  widget.productoDestacadoId;
-                              return Container(
-                                key: esDestacado ? _destacadoKey : null,
-                                child: _ProductoCardChica(
-                                  producto: p,
-                                  destacado: esDestacado,
-                                  enCarrito: CartService.instance
-                                      .cantidadDe(p['id_producto']),
-                                  primary: primary,
-                                  colorSuperficie: _colorSuperficie,
-                                  colorBorde: _colorBorde,
-                                  colorTexto: _colorTexto,
-                                  colorTextoSecundario: _colorTextoSecundario,
-                                  onTap: () => _abrirDetalleProducto(p),
-                                  onAgregarRapido: () => _agregarRapido(p),
-                                  onCompartir: () => _compartirProducto(p),
-                                ),
-                              );
-                            },
-                            childCount: productos.length,
-                          ),
-                        ),
-                      );
-                    },
+                      },
+                    ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -498,7 +598,11 @@ class _StoreScreenState extends State<StoreScreen> {
                   left: 16,
                   right: 16,
                   bottom: 16,
-                  child: FutureBuilder<List<Map<String, dynamic>>>(
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: FutureBuilder<List<Map<String, dynamic>>>(
                     future: _productosFuture,
                     builder: (context, snapshot) {
                       double total = 0;
@@ -546,6 +650,8 @@ class _StoreScreenState extends State<StoreScreen> {
                       );
                     },
                   ),
+                    ),
+                  ),
                 ),
             ],
           );
@@ -586,7 +692,7 @@ class _StoreScreenState extends State<StoreScreen> {
   Widget _buildCabecera(Map<String, dynamic> t, Color primary) {
     final portada = t['imagen_portada'] as String?;
     final topPad = MediaQuery.of(context).padding.top;
-    final coverH = 190.0 + topPad;
+    final coverH = 150.0 + topPad;
     const overlap = 44.0;
 
     return Stack(
@@ -631,9 +737,15 @@ class _StoreScreenState extends State<StoreScreen> {
           child: Column(
             children: [
               SizedBox(height: coverH - overlap),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: _buildTarjetaInfo(t, primary),
+              Center(
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(maxWidth: kAnchoMaxContenido),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _buildTarjetaInfo(t, primary),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1020,23 +1132,8 @@ class _ProductoCardChica extends StatelessWidget {
             ? Colors.orange.shade800
             : colorTextoSecundario);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colorSuperficie,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: destacado ? primary : colorBorde,
-          width: destacado ? 2 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(esOscuro ? 0.30 : 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
+    return TarjetaVidrio(
+      resaltada: destacado,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1107,7 +1204,7 @@ class _ProductoCardChica extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+            padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1151,12 +1248,12 @@ class _ProductoCardChica extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
                       child: SizedBox(
-                        height: 34,
+                        height: 32,
                         child: FilledButton.icon(
                           onPressed:
                               (sinStock || todoEnCarrito) ? null : onAgregarRapido,
@@ -1197,8 +1294,8 @@ class _ProductoCardChica extends StatelessWidget {
                         customBorder: const CircleBorder(),
                         onTap: onTap,
                         child: SizedBox(
-                          width: 34,
-                          height: 34,
+                          width: 32,
+                          height: 32,
                           child: Icon(Icons.more_horiz_rounded,
                               size: 18, color: primary),
                         ),

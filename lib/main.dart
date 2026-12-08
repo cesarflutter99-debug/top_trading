@@ -107,8 +107,59 @@ class TopTradingApp extends StatelessWidget {
         return Column(
           children: [
             const BannerDescargaWeb(),
-            Expanded(child: contenido),
+            Expanded(child: _MarcoWeb(child: contenido)),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// WEB (computadora): centra TODA la app (todas las pantallas y rutas,
+/// no solo las pestañas) en una columna de ancho máximo, con el fondo
+/// de los costados distinto, para que nada se estire de borde a borde
+/// en un monitor ancho. En celular o en una ventana angosta no hace
+/// nada: la app se ve exactamente igual que antes.
+///
+/// También le dice a MediaQuery que el ancho es el de la columna (no el
+/// de la ventana), así las pantallas que dimensionan cosas por el ancho
+/// de pantalla quedan coherentes.
+class _MarcoWeb extends StatelessWidget {
+  final Widget child;
+  const _MarcoWeb({required this.child});
+
+  static const double anchoMax = 1100;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth <= anchoMax) return child;
+        final tema = Theme.of(context);
+        final oscuro = tema.brightness == Brightness.dark;
+        final mq = MediaQuery.of(context);
+        return ColoredBox(
+          color: oscuro ? const Color(0xFF000000) : const Color(0xFFE8E9ED),
+          child: Center(
+            child: Container(
+              width: anchoMax,
+              decoration: BoxDecoration(
+                color: tema.scaffoldBackgroundColor,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(oscuro ? 0.5 : 0.12),
+                    blurRadius: 24,
+                  ),
+                ],
+              ),
+              child: ClipRect(
+                child: MediaQuery(
+                  data: mq.copyWith(size: Size(anchoMax, mq.size.height)),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
         );
       },
     );

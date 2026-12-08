@@ -523,7 +523,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
         body: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-                maxWidth: _esWebDesktop ? 900 : double.infinity),
+                // En web el ancho máximo lo pone el marco global de
+                // main.dart (_MarcoWeb); el tope de 900 solo queda para
+                // la app de escritorio (Windows/macOS/Linux).
+                maxWidth: (_esWebDesktop && !kIsWeb) ? 900 : double.infinity),
             child: Column(
               children: [
                 // OFFLINE: franja roja que aparece sola sin importar en

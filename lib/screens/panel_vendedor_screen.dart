@@ -50,6 +50,7 @@ import '../services/tiendas_service.dart';
 import '../services/tienda_state_service.dart';
 import '../services/push_messaging_service.dart';
 import '../widgets/anuncios_tienda_sheet.dart';
+import '../widgets/catalogo_filtros.dart';
 import '../widgets/product_edit_modal.dart';
 import '../widgets/modal_pago_plan.dart';
 import 'agregar_producto_screen.dart';
@@ -91,6 +92,15 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
   // Menú de acciones del FAB (agregar producto, potenciar, anuncios,
   // analíticas, cambiar plan) -- ver _buildFabMenu() más abajo.
   bool _fabExpandido = false;
+
+  // Presentación del catálogo (solo UI): búsqueda local, categoría
+  // elegida (clave normalizada; null = «Todos») y cuántos productos se
+  // muestran. «Ver más productos» suma otros 6.
+  static const int _kPorPagina = 6;
+  final _busquedaCtrl = TextEditingController();
+  String _busqueda = '';
+  String? _categoriaSel;
+  int _visibles = _kPorPagina;
 
   // ---- Adaptive colors (modo oscuro) ----
   bool get _esOscuro => Theme.of(context).brightness == Brightness.dark;
@@ -208,6 +218,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
 
   @override
   void dispose() {
+    _busquedaCtrl.dispose();
     super.dispose();
   }
 
@@ -982,7 +993,10 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
           child: _buildFabMenu(primary),
         ),
       ),
-      body: RefreshIndicator(
+      body: Center(
+        child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kAnchoMaxContenido),
+        child: RefreshIndicator(
         onRefresh: _recargarTodo,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -1153,54 +1167,66 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                GestionarTiendaScreen(tienda: _tienda),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      GestionarTiendaScreen(tienda: _tienda),
+                                ),
+                              );
+                              // Por si se editó/eliminó algo en Gestionar
+                              // Tienda y volvemos con "atrás" en vez de con
+                              // el popUntil de eliminar.
+                              await _recargarTodo();
+                            },
+                            icon: const Icon(Icons.settings_outlined, size: 18),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Gestionar tienda'),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              side: BorderSide(color: primary, width: 1.4),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(21)),
+                              textStyle: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w700, fontSize: 13.5),
+                            ),
                           ),
-                        );
-                        // Por si se editó/eliminó algo en Gestionar
-                        // Tienda y volvemos con "atrás" en vez de con
-                        // el popUntil de eliminar.
-                        await _recargarTodo();
-                      },
-                      icon: const Icon(Icons.settings_outlined, size: 19),
-                      label: const Text('Gestionar tienda'),
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        side: BorderSide(color: primary, width: 1.4),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(23)),
-                        textStyle: GoogleFonts.inter(
-                            fontWeight: FontWeight.w700, fontSize: 14.5),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: FilledButton.icon(
-                      onPressed: _compartirTienda,
-                      icon: const Icon(Icons.share_rounded, size: 20),
-                      label: const Text('Compartir tienda'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(23)),
-                        textStyle: GoogleFonts.inter(
-                            fontWeight: FontWeight.w700, fontSize: 14.5),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: FilledButton.icon(
+                            onPressed: _compartirTienda,
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Compartir tienda'),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(21)),
+                              textStyle: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w700, fontSize: 13.5),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -1445,23 +1471,79 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                     ),
                   );
                 }
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.68,
+                // Solo presentación: categorías reales de ESTA tienda,
+                // filtro local por nombre y paginación visual.
+                final categorias = categoriasDeProductos(productos);
+                final claveSel =
+                    categorias.any((c) => c.clave == _categoriaSel)
+                        ? _categoriaSel
+                        : null;
+                final filtrados = filtrarCatalogo(productos,
+                    categoriaClave: claveSel, busqueda: _busqueda);
+                final mostrados = filtrados.take(_visibles).toList();
+                return FondoVidrioCatalogo(
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BuscadorCatalogo(
+                      controller: _busquedaCtrl,
+                      hint: 'Buscar en mi tienda...',
+                      onChanged: (v) => setState(() {
+                        _busqueda = v;
+                        _visibles = _kPorPagina;
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    BarraCategoriasCatalogo(
+                      categorias: categorias,
+                      seleccionada: claveSel,
+                      onSeleccion: (c) => setState(() {
+                        _categoriaSel = c;
+                        _visibles = _kPorPagina;
+                      }),
+                    ),
+                    const SizedBox(height: 16),
+                    if (filtrados.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: Text(
+                            'No hay productos que coincidan.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                                color: _colorTextoSecundario),
+                          ),
+                        ),
+                      )
+                    else
+                      LayoutBuilder(
+                        builder: (context, caja) => GridView.builder(
+                          shrinkWrap: true,
+                          clipBehavior: Clip.none,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: delegadoGridCatalogo(caja.maxWidth,
+                              ratioMovil: 0.72),
+                          itemCount: mostrados.length,
+                          itemBuilder: (context, i) => _tarjetaProductoPanel(
+                              mostrados[i], esPending, primary),
+                        ),
+                      ),
+                    if (filtrados.length > mostrados.length) ...[
+                      const SizedBox(height: 14),
+                      BotonVerMasProductos(
+                        onPressed: () =>
+                            setState(() => _visibles += _kPorPagina),
+                      ),
+                    ],
+                  ],
                   ),
-                  itemCount: productos.length,
-                  itemBuilder: (context, i) =>
-                      _tarjetaProductoPanel(productos[i], esPending, primary),
                 );
               },
             ),
             const SizedBox(height: 80),
           ],
+        ),
+      ),
         ),
       ),
     );
@@ -1542,38 +1624,11 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
       colorEtiqueta = AppColors.success;
     }
 
-    return GestureDetector(
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
       onTap: () => _editarProducto(p),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              _esOscuro
-                  ? AppColors.cardTransparentDark
-                  : AppColors.cardTransparentLight,
-              Color.alphaBlend(
-                  primary.withOpacity(_esOscuro ? 0.14 : 0.08),
-                  _esOscuro
-                      ? AppColors.cardTransparentDark
-                      : AppColors.cardTransparentLight),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-              color: _esOscuro
-                  ? Colors.white.withOpacity(0.10)
-                  : Colors.white.withOpacity(0.75)),
-          boxShadow: [
-            BoxShadow(
-              color: primary.withOpacity(_esOscuro ? 0.16 : 0.12),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
+      child: TarjetaVidrio(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1631,7 +1686,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1641,7 +1696,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.inter(
                         fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
+                        fontSize: 13,
                         color: _colorTexto),
                   ),
                   const SizedBox(height: 2),
@@ -1649,7 +1704,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                     '\$${p['precio_usd']}',
                     style: GoogleFonts.inter(
                         fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
+                        fontSize: 13,
                         color: _colorTexto),
                   ),
                   const SizedBox(height: 3),
@@ -1667,12 +1722,12 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
                       Expanded(
                         child: SizedBox(
-                          height: 34,
+                          height: 32,
                           child: FilledButton.icon(
                             onPressed: () => _editarProducto(p),
                             icon: const Icon(Icons.edit_outlined, size: 15),
@@ -1692,8 +1747,8 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
                       ),
                       const SizedBox(width: 6),
                       SizedBox(
-                        width: 34,
-                        height: 34,
+                        width: 32,
+                        height: 32,
                         child: IconButton.filled(
                           onPressed: () => _compartirProducto(p),
                           tooltip: 'Compartir producto',
@@ -1712,6 +1767,7 @@ class _PanelVendedorScreenState extends State<PanelVendedorScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
